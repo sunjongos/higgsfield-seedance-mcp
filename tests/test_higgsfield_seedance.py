@@ -165,7 +165,8 @@ class TestHiggsfieldSeedanceV25(unittest.TestCase):
         self.assertEqual(by_id[1]["result"]["serverInfo"]["name"], "higgsfield-seedance-mcp")
         tool_names = [t["name"] for t in by_id[2]["result"]["tools"]]
         self.assertIn("seedance_2_5_generate_video", tool_names)
-        self.assertEqual(len(tool_names), 6)
+        self.assertIn("higgsfield_cloud_mcp_call", tool_names)
+        self.assertEqual(len(tool_names), 7)
 
         audit_data = json.loads(by_id[3]["result"]["content"][0]["text"])
         self.assertTrue(audit_data["valid"])

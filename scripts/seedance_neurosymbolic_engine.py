@@ -629,6 +629,80 @@ def score_virality(video_path_or_id: str) -> Any:
     return run_higgsfield_json(["generate", "create", "brain_activity", "--video", video_path_or_id, "--wait"], timeout_sec=600)
 
 
+def call_remote_higgsfield_mcp(
+    action: str = "list_tools",
+    tool_name: Optional[str] = None,
+    arguments: Optional[Dict[str, Any]] = None,
+    search_filter: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    On-demand authenticated bridge to official `https://mcp.higgsfield.ai/mcp` (241 cloud tools)
+    using the auto-refreshed OAuth token from `higgsfield auth token`, without bloating agent context!
+    """
+    hf_bin = find_higgsfield_bin()
+    tok = subprocess.check_output([hf_bin, "auth", "token"], text=True, encoding="utf-8", timeout=15).strip()
+    headers = {
+        "Authorization": f"Bearer {tok}",
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+    }
+    init_req = urllib.request.Request(
+        "https://mcp.higgsfield.ai/mcp",
+        data=json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-03-26",
+                    "capabilities": {},
+                    "clientInfo": {"name": "higgsfield-seedance-mcp-bridge", "version": "2.5.0"},
+                },
+            }
+        ).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    with urllib.request.urlopen(init_req, timeout=20) as r1:
+        sid = r1.headers.get("Mcp-Session-Id")
+        if sid:
+            headers["Mcp-Session-Id"] = sid
+
+    rpc_payload = (
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}
+        if action == "list_tools"
+        else {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": tool_name, "arguments": arguments or {}}}
+    )
+    call_req = urllib.request.Request(
+        "https://mcp.higgsfield.ai/mcp",
+        data=json.dumps(rpc_payload).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    with urllib.request.urlopen(call_req, timeout=120) as r2:
+        raw = r2.read().decode("utf-8", errors="replace")
+
+    parsed: Dict[str, Any] = {}
+    for line in raw.splitlines():
+        if line.startswith("data: "):
+            parsed = json.loads(line[6:])
+            break
+    if not parsed and raw.strip().startswith("{"):
+        parsed = json.loads(raw)
+
+    if action == "list_tools":
+        tools = parsed.get("result", {}).get("tools", [])
+        if search_filter:
+            q = search_filter.lower()
+            tools = [t for t in tools if q in t.get("name", "").lower() or q in t.get("description", "").lower()]
+        return {
+            "endpoint": "https://mcp.higgsfield.ai/mcp",
+            "matched_count": len(tools),
+            "tools": [{"name": t["name"], "description": t.get("description", "")[:140]} for t in tools[:50]],
+        }
+    return parsed.get("result", parsed)
+
+
 # ============================================================================
 # 3. CLI Entrypoint
 # ============================================================================

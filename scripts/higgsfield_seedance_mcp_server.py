@@ -145,6 +145,19 @@ MCP_TOOLS: List[Dict[str, Any]] = [
             "required": ["video"],
         },
     },
+    {
+        "name": "higgsfield_cloud_mcp_call",
+        "description": "On-demand authenticated bridge to official `https://mcp.higgsfield.ai/mcp` (241 cloud tools such as separate_stems, editing_room_*, get_presets, build_ai_influencer) using the CLI's auto-refreshed OAuth token without loading 241 schemas into context.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["list_tools", "call_tool"], "default": "list_tools"},
+                "search_filter": {"type": "string", "description": "Keyword filter when action='list_tools' (e.g. 'seedance', 'stem', 'editing')."},
+                "tool_name": {"type": "string", "description": "Remote MCP tool name when action='call_tool'."},
+                "arguments": {"type": "object", "description": "Arguments object when action='call_tool'."},
+            },
+        },
+    },
 ]
 
 
@@ -194,6 +207,13 @@ def dispatch_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         return eng.inspect_or_list_jobs(arguments.get("job_id"), wait=bool(arguments.get("wait", False)))
     if name == "higgsfield_virality_predict":
         return eng.score_virality(arguments["video"])
+    if name == "higgsfield_cloud_mcp_call":
+        return eng.call_remote_higgsfield_mcp(
+            action=arguments.get("action", "list_tools"),
+            tool_name=arguments.get("tool_name"),
+            arguments=arguments.get("arguments"),
+            search_filter=arguments.get("search_filter"),
+        )
     raise ValueError(f"Unknown MCP tool: {name}")
 
 
